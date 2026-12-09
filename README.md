@@ -4,6 +4,10 @@ Ask questions about a PostgreSQL database in plain English or Spanish and get
 an answer backed by real SQL. The agent writes the query, checks it is safe,
 runs it, fixes its own mistakes and explains the result.
 
+**Live demo: [nl2sql-agent-p7kr.onrender.com](https://nl2sql-agent-p7kr.onrender.com/)**
+(free hosting: the first request after a quiet spell takes about a minute to
+wake the server, and the demo allows 10 questions per hour per visitor).
+
 Example session (the numbers are real Pagila data):
 
 ```text
@@ -169,7 +173,8 @@ The whole stack runs on free plans that need no credit card:
 
 The Docker image builds the Angular app and serves it from FastAPI, so the
 whole demo has one URL. Set `RATE_LIMIT_PER_HOUR` to protect the free LLM
-quota from abuse.
+quota from abuse. The [live demo](https://nl2sql-agent-p7kr.onrender.com/)
+runs exactly this setup, with Groq's `openai/gpt-oss-120b`.
 
 1. **Database.** Link the repository to a Neon project once with
    [`neon init`](https://neon.com/docs/reference/neon-cli), then provision it,

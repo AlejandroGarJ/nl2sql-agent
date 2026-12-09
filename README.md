@@ -136,8 +136,9 @@ docker compose up -d                        # database + API
 
 An Angular app in [`web/`](web) shows the answer, the SQL, every query the
 agent tried (including those the guardrails stopped) and the result table.
-It has example questions and a "Try to break it" row with attacks to demo the
-guardrails.
+It has example questions, a "Try to break it" row with attacks to demo the
+guardrails, and an info icon that shows the entity-relationship diagram of the
+database on hover (drawn from the live schema via `/api/schema`).
 
 ```bash
 uvicorn nl2sql.api:app --reload      # terminal 1: API on :8000

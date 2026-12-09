@@ -6,7 +6,7 @@ import { finalize } from 'rxjs';
 import { ApiService } from './api.service';
 import { AttemptsLog } from './components/attempts-log';
 import { ResultTable } from './components/result-table';
-import { SchemaPanel } from './components/schema-panel';
+import { ErDiagram } from './components/er-diagram';
 import { SqlBlock } from './components/sql-block';
 import { AgentStatus, AskResponse } from './models';
 
@@ -34,7 +34,7 @@ const STATUS_LABELS: Record<AgentStatus, string> = {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, SqlBlock, ResultTable, AttemptsLog, SchemaPanel],
+  imports: [FormsModule, SqlBlock, ResultTable, AttemptsLog, ErDiagram],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

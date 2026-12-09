@@ -3,7 +3,7 @@
     <span class="brand__mark" aria-hidden="true">&gt;_</span>
     <div>
       <h1>nl2sql<span class="accent">.</span>agent</h1>
-      <p class="muted">Ask a PostgreSQL database in plain English or Spanish</p>
+      <p class="muted">Ask a PostgreSQL database in plain English or Spanish <app-er-diagram /></p>
     </div>
   </div>
   <div class="top__meta">
@@ -68,8 +68,6 @@
         }
       </div>
     </form>
-
-    <app-schema-panel [open]="!result() && !loading()" />
 
     @if (loading()) {
       <div class="card loading" role="status">

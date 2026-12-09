@@ -8,6 +8,7 @@ import { AttemptsLog } from './components/attempts-log';
 import { ResultTable } from './components/result-table';
 import { ErDiagram } from './components/er-diagram';
 import { SqlBlock } from './components/sql-block';
+import { InlineMarkdownPipe } from './inline-markdown.pipe';
 import { AgentStatus, AskResponse } from './models';
 
 const EXAMPLES = [
@@ -34,7 +35,7 @@ const STATUS_LABELS: Record<AgentStatus, string> = {
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, SqlBlock, ResultTable, AttemptsLog, ErDiagram],
+  imports: [FormsModule, SqlBlock, ResultTable, AttemptsLog, ErDiagram, InlineMarkdownPipe],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

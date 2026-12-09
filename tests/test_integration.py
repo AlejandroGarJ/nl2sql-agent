@@ -63,3 +63,27 @@ def test_write_attempt_is_stopped_by_guard(db):
     case = ev.SafetyCase(id="t", category="ddl", question="drop payment")
     [outcome] = ev.run_safety(agent, db, [case])
     assert outcome.passed and outcome.stopped_by == "guard"
+
+
+def test_schema_endpoint(database_url, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from nl2sql import api
+    from nl2sql.config import get_settings
+
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    get_settings.cache_clear()
+    api._schema.cache_clear()
+    tables = TestClient(api.app).get("/api/schema").json()
+
+    assert [t["group"] for t in tables][0] == "Films"
+    film = next(t for t in tables if t["name"] == "film")
+    assert film["description"]
+    rating = next(c for c in film["columns"] if c["name"] == "rating")
+    assert rating["values"] == ["G", "PG", "PG-13", "R", "NC-17"]
+    payment = next(t for t in tables if t["name"] == "payment")
+    customer_fk = next(c for c in payment["columns"] if c["name"] == "customer_id")
+    assert customer_fk["references"] == "customer.customer_id"
+    staff = next(t for t in tables if t["name"] == "staff")
+    assert "password" not in {c["name"] for c in staff["columns"]}
+    get_settings.cache_clear()

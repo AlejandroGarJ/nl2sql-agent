@@ -5,6 +5,7 @@ uvicorn nl2sql.api:app --reload
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from functools import lru_cache
 from typing import Any
 
@@ -67,9 +68,18 @@ def health() -> dict[str, str]:
     return {"status": "ok", "model": s.llm_model}
 
 
-@app.get("/api/tables")
-def tables() -> list[str]:
-    return sorted(DEFAULT_ALLOWED_TABLES)
+@lru_cache
+def _schema() -> list[dict[str, Any]]:
+    from .schema import load_schema
+
+    db = Database(get_settings().database_url)
+    return [asdict(t) for t in load_schema(db, DEFAULT_ALLOWED_TABLES)]
+
+
+@app.get("/api/schema")
+def schema() -> list[dict[str, Any]]:
+    """Tables the agent can query, with descriptions, columns and relationships."""
+    return _schema()
 
 
 @app.post("/api/ask", response_model=AskResponse)

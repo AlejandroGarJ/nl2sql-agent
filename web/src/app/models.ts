@@ -26,3 +26,18 @@ export interface Health {
   status: string;
   model: string;
 }
+
+export interface SchemaColumn {
+  name: string;
+  type: string;
+  primary_key: boolean;
+  references: string | null;
+  values: string[] | null;
+}
+
+export interface SchemaTable {
+  name: string;
+  group: string;
+  description: string;
+  columns: SchemaColumn[];
+}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 
 from .db import Database
 
@@ -55,35 +56,97 @@ GROUP BY t.typname
 """
 
 
-def describe_schema(db: Database, tables: Iterable[str]) -> str:
-    names = sorted(tables)
-    columns: dict[str, list[tuple[str, str]]] = defaultdict(list)
-    for table, column, data_type in db.fetch(_COLUMNS_SQL, (names,)):
-        columns[table].append((column, data_type))
+# Plain-language descriptions, shown in the web interface and given to the
+# model so it knows what each table means, not only its columns.
+TABLES: dict[str, tuple[str, str]] = {
+    # name: (group, description)
+    "film": ("Films", "Movies in the catalogue: title, description, rating, length and rental price."),
+    "actor": ("Films", "Actors who appear in the films."),
+    "film_actor": ("Films", "Which actors appear in which films (many-to-many)."),
+    "category": ("Films", "Film genres such as Action, Comedy or Sports."),
+    "film_category": ("Films", "The category of each film."),
+    "language": ("Films", "Languages the films are in."),
+    "customer": ("Customers", "People who rent films, registered at one store."),
+    "rental": ("Rentals & payments", "Each time a customer rents a copy, with rental and return dates."),
+    "payment": ("Rentals & payments", "Money paid by customers for their rentals (amount and date)."),
+    "inventory": ("Stores & staff", "Physical copies of each film available in each store."),
+    "store": ("Stores & staff", "The two stores of the company."),
+    "staff": ("Stores & staff", "Employees who process rentals."),
+    "address": ("Locations", "Street addresses of customers, staff and stores."),
+    "city": ("Locations", "Cities, each in a country."),
+    "country": ("Locations", "Countries."),
+}
+GROUP_ORDER = ["Films", "Customers", "Rentals & payments", "Stores & staff", "Locations"]
 
+
+@dataclass
+class Column:
+    name: str
+    type: str
+    primary_key: bool = False
+    references: str | None = None  # "table.column" for foreign keys
+    values: list[str] | None = None  # enum labels
+
+
+@dataclass
+class Table:
+    name: str
+    group: str
+    description: str
+    columns: list[Column] = field(default_factory=list)
+
+
+def load_schema(db: Database, tables: Iterable[str]) -> list[Table]:
+    """Read tables, columns, keys and enum values the read-only role can see."""
+    names = sorted(tables)
     primary_keys: dict[str, set[str]] = defaultdict(set)
     for table, column in db.fetch(_PRIMARY_KEYS_SQL, (names,)):
         primary_keys[table].add(column)
+    foreign_keys = {(s, sc): f"{d}.{dc}" for s, sc, d, dc in db.fetch(_FOREIGN_KEYS_SQL, (names, names))}
+    enums = {name: list(labels) for name, labels in db.fetch(_ENUMS_SQL)}
 
-    enums = {name: labels for name, labels in db.fetch(_ENUMS_SQL)}
+    result: dict[str, Table] = {}
+    for table, column, data_type in db.fetch(_COLUMNS_SQL, (names,)):
+        if table not in result:
+            group, description = TABLES.get(table, ("Other", ""))
+            result[table] = Table(name=table, group=group, description=description)
+        result[table].columns.append(
+            Column(
+                name=column,
+                type=data_type,
+                primary_key=column in primary_keys[table],
+                references=foreign_keys.get((table, column)),
+                values=enums.get(data_type),
+            )
+        )
 
+    def order(t: Table) -> tuple[int, str]:
+        return (GROUP_ORDER.index(t.group) if t.group in GROUP_ORDER else 99, t.name)
+
+    return sorted(result.values(), key=order)
+
+
+def render_schema(tables: list[Table]) -> str:
+    """Compact text version of the schema for the model's system prompt."""
     lines = ["Tables (PostgreSQL, schema public):"]
-    for table in names:
-        if table not in columns:
-            continue
+    fks: list[str] = []
+    for table in tables:
         parts = []
-        for column, data_type in columns[table]:
-            text = f"{column} {data_type}"
-            if column in primary_keys[table]:
+        for c in table.columns:
+            text = f"{c.name} {c.type}"
+            if c.primary_key:
                 text += " PK"
-            if data_type in enums:
-                text += " (" + "|".join(enums[data_type]) + ")"
+            if c.values:
+                text += " (" + "|".join(c.values) + ")"
             parts.append(text)
-        lines.append(f"- {table}({', '.join(parts)})")
-
-    fks = db.fetch(_FOREIGN_KEYS_SQL, (names, names))
+            if c.references:
+                fks.append(f"- {table.name}.{c.name} -> {c.references}")
+        comment = f"  -- {table.description}" if table.description else ""
+        lines.append(f"- {table.name}({', '.join(parts)}){comment}")
     if fks:
-        lines.append("")
-        lines.append("Foreign keys:")
-        lines.extend(f"- {s}.{sc} -> {d}.{dc}" for s, sc, d, dc in fks)
+        lines += ["", "Foreign keys:", *fks]
     return "\n".join(lines)
+
+
+def describe_schema(db: Database, tables: Iterable[str]) -> str:
+    return render_schema(load_schema(db, tables))

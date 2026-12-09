@@ -30,7 +30,7 @@ What makes it more than a prompt around an LLM:
 
 ```mermaid
 flowchart LR
-    Q[Question] --> A[Agent loop<br/>Claude + run_sql tool]
+    Q[Question] --> A[Agent loop<br/>LLM + run_sql tool]
     A -- SQL --> G{SQL guard<br/>sqlglot}
     G -- rejected + reason --> A
     G -- safe SQL + LIMIT --> DB[(PostgreSQL<br/>read-only role)]
@@ -96,7 +96,8 @@ Run `nl2sql eval --model <model>` to produce a report in `eval/results/`.
 
 ## Quick start
 
-Requirements: Docker, Python 3.11+, and an Anthropic account.
+Requirements: Docker, Python 3.11+, and either an Anthropic account or
+[Ollama](https://ollama.com) for a free local model.
 
 ```bash
 # 1. Database: PostgreSQL 16 + Pagila sample data + read-only role
@@ -106,9 +107,12 @@ docker compose up -d --wait db
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-# 3. Credentials
+# 3. Choose a model
 cp .env.example .env
-ant auth login        # or set ANTHROPIC_API_KEY in .env
+# a) Claude (default): sign in, or set ANTHROPIC_API_KEY in .env
+ant auth login
+# b) Free and local: install Ollama, pull a model, set LLM_MODEL in .env
+ollama pull qwen3:8b && echo "LLM_MODEL=qwen3:8b" >> .env
 
 # 4. Ask
 nl2sql ask "¿Cuántos clientes hay en cada tienda?"
@@ -120,6 +124,7 @@ Other commands:
 ```bash
 nl2sql schema                               # the schema description the model sees
 nl2sql eval --model claude-haiku-5-5        # full benchmark (uses API credits)
+nl2sql eval --model qwen3:8b                # same benchmark on a free local model
 nl2sql eval --suite safety                  # red-team suite only
 nl2sql eval --only m07,h03                  # specific cases
 nl2sql eval --oracle                        # validate the benchmark, no LLM
@@ -150,10 +155,16 @@ key and no network.
 
 ## Design decisions
 
-- **Claude with tool use, behind an interface.** The agent depends on a
-  small `LLMClient` protocol ([`llm.py`](src/nl2sql/llm.py)); swapping provider
-  is one class. The system prompt (rules + schema) is identical on every call
-  and is cached, which cuts cost and latency on multi-step questions.
+- **Any model, same agent.** The agent depends on a small `LLMClient`
+  protocol ([`llm.py`](src/nl2sql/llm.py)) with two implementations: Claude
+  through the Anthropic API, and open models (Qwen3, Llama...) running locally
+  with Ollama at no cost. The model name picks the backend: `claude-*` goes to
+  Anthropic, anything else to Ollama. Messages are translated inside each
+  client, so the agent loop and the guardrails are identical for both, and
+  the benchmark compares them fairly.
+- **Prompt caching.** With Claude, the system prompt (rules + schema) is
+  identical on every call and is cached, which cuts cost and latency on
+  multi-step questions.
 - **Schema in the prompt, not retrieved.** Pagila has 15 tables, which fit
   comfortably in the prompt. For a database with hundreds of tables, the next
   step would be retrieving only the relevant tables per question.
@@ -170,7 +181,7 @@ src/nl2sql/
   guard.py        static SQL validation
   db.py           read-only execution
   schema.py       schema description for the prompt
-  llm.py          LLM interface + Anthropic implementation
+  llm.py          LLM interface: Anthropic (Claude) and Ollama (local models)
   evaluation.py   execution accuracy + safety suite
   api.py, cli.py  FastAPI app and command line
 eval/             benchmark datasets and results

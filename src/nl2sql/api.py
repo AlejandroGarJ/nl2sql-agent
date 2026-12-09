@@ -64,7 +64,7 @@ def health() -> dict[str, str]:
         Database(s.database_url).fetch("SELECT 1")
     except Exception as e:
         raise HTTPException(503, f"database unavailable: {type(e).__name__}") from e
-    return {"status": "ok", "model": s.anthropic_model}
+    return {"status": "ok", "model": s.llm_model}
 
 
 @app.get("/api/tables")

@@ -11,10 +11,14 @@ class Settings(BaseSettings):
     # Connection string for the *read-only* role, never the admin user.
     database_url: str = "postgresql://nl2sql_reader:nl2sql_reader@localhost:5432/pagila"
 
-    # Model used to answer questions. Evaluation can override it per run.
-    anthropic_model: str = "claude-sonnet-5-5"
-    # Reasoning depth. "low" keeps latency and cost down for interactive use.
+    # Model used to answer questions. Names starting with "claude-" use the
+    # Anthropic API; anything else (e.g. "qwen3:8b") is served by Ollama.
+    llm_model: str = "claude-sonnet-5-5"
+    # Claude reasoning depth. "low" keeps latency and cost down.
     anthropic_effort: str = "low"
+    # Local models through Ollama (free).
+    ollama_url: str = "http://localhost:11434"
+    ollama_think: bool = False
 
     # Agent loop limits.
     max_agent_steps: int = 6  # model turns before giving up

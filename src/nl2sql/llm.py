@@ -7,6 +7,7 @@ one more class here.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -109,4 +110,111 @@ class AnthropicClient:
             input_tokens=usage.input_tokens or 0,
             output_tokens=usage.output_tokens or 0,
             cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+        )
+
+
+@dataclass
+class OllamaClient:
+    """Open models running locally with Ollama (https://ollama.com): free, offline.
+
+    The agent speaks the Anthropic message format; this class translates it to
+    Ollama's /api/chat format and back, so the agent loop doesn't change.
+    """
+
+    model: str = "qwen3:8b"
+    base_url: str = "http://localhost:11434"
+    think: bool = False  # Qwen3 "thinking" mode: better SQL, much slower
+    num_ctx: int = 16384  # the default context is too small for the schema
+    timeout_s: float = 300.0
+
+    @staticmethod
+    def _tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": t["input_schema"],
+                },
+            }
+            for t in tools
+        ]
+
+    @staticmethod
+    def _messages(system: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = [{"role": "system", "content": system}]
+        tool_names: dict[str, str] = {}
+        for m in messages:
+            content = m["content"]
+            if m["role"] == "assistant":
+                # raw_content produced by complete(): [{"type": "ollama_message", ...}]
+                message = content[0]["message"]
+                for call_id, call in zip(content[0]["call_ids"], message.get("tool_calls", []), strict=True):
+                    tool_names[call_id] = call["function"]["name"]
+                out.append(message)
+            elif isinstance(content, str):
+                out.append({"role": "user", "content": content})
+            else:
+                for block in content:
+                    if block.get("type") == "tool_result":
+                        out.append(
+                            {
+                                "role": "tool",
+                                "tool_name": tool_names.get(block["tool_use_id"], ""),
+                                "content": block["content"],
+                            }
+                        )
+        return out
+
+    def complete(
+        self, *, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> LLMResponse:
+        import httpx
+
+        payload = {
+            "model": self.model,
+            "messages": self._messages(system, messages),
+            "tools": self._tools(tools),
+            "stream": False,
+            "think": self.think,
+            "options": {"temperature": 0, "num_ctx": self.num_ctx},
+        }
+        response = httpx.post(f"{self.base_url}/api/chat", json=payload, timeout=self.timeout_s)
+        response.raise_for_status()
+        data = response.json()
+        message = data.get("message", {})
+
+        calls = []
+        call_ids = []
+        for i, call in enumerate(message.get("tool_calls") or []):
+            fn = call.get("function", {})
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):  # some models return a JSON string
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {}
+            call_id = call.get("id") or f"ollama_{len(messages)}_{i}"
+            call_ids.append(call_id)
+            calls.append(ToolCall(id=call_id, name=fn.get("name", ""), input=args))
+
+        assistant = {
+            "role": "assistant",
+            "content": message.get("content", ""),
+            "tool_calls": message.get("tool_calls") or [],
+        }
+        if calls:
+            stop = "tool_use"
+        elif data.get("done_reason") == "length":
+            stop = "max_tokens"
+        else:
+            stop = "end_turn"
+        return LLMResponse(
+            stop_reason=stop,
+            text=(message.get("content") or "").strip(),
+            tool_calls=calls,
+            raw_content=[{"type": "ollama_message", "message": assistant, "call_ids": call_ids}],
+            input_tokens=data.get("prompt_eval_count", 0) or 0,
+            output_tokens=data.get("eval_count", 0) or 0,
         )

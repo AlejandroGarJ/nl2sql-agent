@@ -24,11 +24,25 @@ services:
         required: false
     environment:
       DATABASE_URL: postgresql://nl2sql_reader:${AGENT_DB_PASSWORD:-nl2sql_reader}@db:5432/pagila
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
 
+  # Optional: free local models. Start with `docker compose --profile ollama up -d`.
+  # On a Mac, installing Ollama natively is faster (Docker can't use the GPU).
+  ollama:
+    image: ollama/ollama
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
 volumes:
   pgdata:
+  ollama:

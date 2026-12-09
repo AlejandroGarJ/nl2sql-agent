@@ -118,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("ask", help="ask a question in natural language")
     p.add_argument("question")
-    p.add_argument("--model", help="override ANTHROPIC_MODEL")
+    p.add_argument("--model", help="override LLM_MODEL")
     p.add_argument("--json", action="store_true", help="print the full result as JSON")
     p.set_defaults(func=cmd_ask)
 
@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_schema)
 
     p = sub.add_parser("eval", help="run the benchmark")
-    p.add_argument("--model", help="model to evaluate (default: ANTHROPIC_MODEL)")
+    p.add_argument("--model", help="model to evaluate (default: LLM_MODEL)")
     p.add_argument("--suite", choices=["accuracy", "safety", "all"], default="all")
     p.add_argument("--limit", type=int, help="only the first N cases of each suite")
     p.add_argument("--only", help="comma-separated case ids, e.g. m01,h03")

@@ -114,6 +114,22 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 1 if failed_safety or failed_oracle else 0
 
 
+def cmd_setup_db(args: argparse.Namespace) -> int:
+    from .setup_db import setup
+
+    admin_url = args.admin_url or get_settings().admin_database_url
+    if not admin_url:
+        print(
+            "Pass --admin-url, set ADMIN_DATABASE_URL, or run `neon env pull -e DATABASE_URL_UNPOOLED`.",
+            file=sys.stderr,
+        )
+        return 2
+    url = setup(admin_url, user=args.reader_user, password=args.reader_password, force=args.force)
+    print("\nDone. Use this connection string for the app (keep it secret):\n")
+    print(f"DATABASE_URL={url}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="nl2sql", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -134,6 +150,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--only", help="comma-separated case ids, e.g. m01,h03")
     p.add_argument("--oracle", action="store_true", help="answer with the gold SQL (checks the dataset)")
     p.set_defaults(func=cmd_eval)
+
+    p = sub.add_parser("setup-db", help="load Pagila into a hosted PostgreSQL (e.g. Neon)")
+    p.add_argument(
+        "--admin-url",
+        help="owner connection string (default: ADMIN_DATABASE_URL, then DATABASE_URL_UNPOOLED)",
+    )
+    p.add_argument("--reader-user", default="nl2sql_reader")
+    p.add_argument("--reader-password", help="default: a random one")
+    p.add_argument("--force", action="store_true", help="drop and reload Pagila if present")
+    p.set_defaults(func=cmd_setup_db)
 
     args = parser.parse_args(argv)
     try:

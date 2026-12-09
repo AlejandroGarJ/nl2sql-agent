@@ -218,3 +218,88 @@ class OllamaClient:
             input_tokens=data.get("prompt_eval_count", 0) or 0,
             output_tokens=data.get("eval_count", 0) or 0,
         )
+
+
+@dataclass
+class OpenAICompatibleClient:
+    """Any provider with an OpenAI-style /chat/completions API.
+
+    Used for free hosted models: Groq (default), OpenRouter, Google Gemini's
+    OpenAI endpoint... Like OllamaClient, it translates the agent's messages
+    to the provider's format and back.
+    """
+
+    model: str = "openai/gpt-oss-120b"
+    base_url: str = "https://api.groq.com/openai/v1"
+    api_key: str = ""
+    max_tokens: int = 4096
+    timeout_s: float = 120.0
+    max_retries: int = 2  # on 429 (free tiers have per-minute token limits)
+
+    @staticmethod
+    def _messages(system: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = [{"role": "system", "content": system}]
+        for m in messages:
+            content = m["content"]
+            if m["role"] == "assistant":
+                out.append(content[0]["message"])
+            elif isinstance(content, str):
+                out.append({"role": "user", "content": content})
+            else:
+                out.extend(
+                    {"role": "tool", "tool_call_id": b["tool_use_id"], "content": b["content"]}
+                    for b in content
+                    if b.get("type") == "tool_result"
+                )
+        return out
+
+    def complete(
+        self, *, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+    ) -> LLMResponse:
+        import time
+
+        import httpx
+
+        payload = {
+            "model": self.model,
+            "messages": self._messages(system, messages),
+            "tools": OllamaClient._tools(tools),
+            "temperature": 0,
+            "max_tokens": self.max_tokens,
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}"}
+        url = f"{self.base_url.rstrip('/')}/chat/completions"
+        for attempt in range(self.max_retries + 1):
+            response = httpx.post(url, json=payload, headers=headers, timeout=self.timeout_s)
+            if response.status_code != 429 or attempt == self.max_retries:
+                break
+            wait = float(response.headers.get("retry-after", "5") or 5)
+            time.sleep(min(wait, 20))
+        response.raise_for_status()
+        data = response.json()
+        choice = data["choices"][0]
+        message = choice.get("message", {})
+
+        calls = []
+        for call in message.get("tool_calls") or []:
+            fn = call.get("function", {})
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            calls.append(ToolCall(id=call["id"], name=fn.get("name", ""), input=args))
+
+        assistant: dict[str, Any] = {"role": "assistant", "content": message.get("content") or ""}
+        if message.get("tool_calls"):
+            assistant["tool_calls"] = message["tool_calls"]
+        finish = choice.get("finish_reason")
+        stop = "tool_use" if calls else ("max_tokens" if finish == "length" else "end_turn")
+        usage = data.get("usage") or {}
+        return LLMResponse(
+            stop_reason=stop,
+            text=(message.get("content") or "").strip(),
+            tool_calls=calls,
+            raw_content=[{"type": "openai_message", "message": assistant}],
+            input_tokens=usage.get("prompt_tokens", 0) or 0,
+            output_tokens=usage.get("completion_tokens", 0) or 0,
+        )

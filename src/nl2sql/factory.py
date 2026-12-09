@@ -6,16 +6,31 @@ from .agent import SQLAgent
 from .config import Settings, get_settings
 from .db import Database
 from .guard import DEFAULT_ALLOWED_TABLES
-from .llm import AnthropicClient, LLMClient, OllamaClient
+from .llm import AnthropicClient, LLMClient, OllamaClient, OpenAICompatibleClient
 from .schema import describe_schema
 
 
 def make_llm(settings: Settings, model: str | None = None) -> LLMClient:
-    """Claude models go to the Anthropic API; any other name goes to Ollama."""
+    """Pick the LLM backend from LLM_PROVIDER, or from the model name when "auto"."""
     name = model or settings.llm_model
-    if name.startswith("claude-"):
+    provider = settings.llm_provider
+    if provider == "auto":
+        if name.startswith("claude-"):
+            provider = "anthropic"
+        elif settings.openai_base_url:
+            provider = "openai"
+        else:
+            provider = "ollama"
+
+    if provider == "anthropic":
         return AnthropicClient(model=name, effort=settings.anthropic_effort)
-    return OllamaClient(model=name, base_url=settings.ollama_url, think=settings.ollama_think)
+    if provider == "openai":
+        return OpenAICompatibleClient(
+            model=name, base_url=settings.openai_base_url, api_key=settings.openai_api_key
+        )
+    if provider == "ollama":
+        return OllamaClient(model=name, base_url=settings.ollama_url, think=settings.ollama_think)
+    raise ValueError(f"Unknown LLM_PROVIDER: {provider!r}")
 
 
 def build_agent(

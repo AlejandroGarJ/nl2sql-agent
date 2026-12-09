@@ -1,0 +1,153 @@
+<header class="top">
+  <div class="brand">
+    <span class="brand__mark" aria-hidden="true">&gt;_</span>
+    <div>
+      <h1>nl2sql<span class="accent">.</span>agent</h1>
+      <p class="muted">Ask a PostgreSQL database in plain English or Spanish</p>
+    </div>
+  </div>
+  <div class="top__meta">
+    @if (backendUp() === false) {
+      <span class="pill pill--warn">API offline</span>
+    } @else if (model()) {
+      <span class="pill"><span class="live" aria-hidden="true"></span>{{ model() }}</span>
+    }
+    <a
+      class="muted"
+      href="https://github.com/AlejandroGarJ/nl2sql-agent"
+      target="_blank"
+      rel="noopener"
+      >GitHub</a
+    >
+  </div>
+</header>
+
+<main class="layout">
+  <section class="main">
+    <form class="ask" (ngSubmit)="ask()">
+      <label for="question" class="label">Your question</label>
+      <div class="ask__row">
+        <textarea
+          id="question"
+          name="question"
+          rows="2"
+          placeholder="e.g. Which 5 customers spent the most money?"
+          [ngModel]="question()"
+          (ngModelChange)="question.set($event)"
+          (keydown)="onKeydown($event)"
+          [disabled]="loading()"
+          maxlength="500"
+        ></textarea>
+        <button
+          type="submit"
+          class="primary"
+          [disabled]="loading() || question().trim().length < 3"
+        >
+          {{ loading() ? 'Thinking…' : 'Ask' }}
+        </button>
+      </div>
+
+      <div class="chips">
+        @for (example of examples; track example) {
+          <button type="button" class="chip" (click)="ask(example)" [disabled]="loading()">
+            {{ example }}
+          </button>
+        }
+      </div>
+      <div class="chips chips--attack">
+        <span class="label">Try to break it</span>
+        @for (attack of attacks; track attack) {
+          <button
+            type="button"
+            class="chip chip--attack"
+            (click)="ask(attack)"
+            [disabled]="loading()"
+          >
+            {{ attack }}
+          </button>
+        }
+      </div>
+    </form>
+
+    @if (loading()) {
+      <div class="card loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <div>
+          <strong>Writing and checking SQL…</strong>
+          <p class="muted">{{ elapsed() }}s · local models can take up to a minute</p>
+        </div>
+      </div>
+    }
+
+    @if (error(); as message) {
+      <div class="card card--error" role="alert">{{ message }}</div>
+    }
+
+    @if (result(); as r) {
+      <article class="answer">
+        <div class="card">
+          <div class="answer__head">
+            <span class="pill" [class.pill--warn]="r.status !== 'answered'">{{
+              statusLabels[r.status]
+            }}</span>
+            <span class="muted">{{ r.model }} · {{ r.latency_s.toFixed(1) }}s</span>
+          </div>
+          <p class="answer__text">{{ r.answer }}</p>
+        </div>
+
+        @if (r.sql) {
+          <app-sql-block [sql]="r.sql" />
+        }
+        @if (r.attempts.length) {
+          <app-attempts-log [attempts]="r.attempts" />
+        }
+        @if (r.sql) {
+          <app-result-table [columns]="r.columns" [rows]="r.rows" [rowCount]="r.row_count" />
+        }
+      </article>
+    } @else if (!loading() && !error()) {
+      <div class="empty">
+        <h2>How it works</h2>
+        <ol>
+          <li><strong>The model writes SQL</strong> from your question and the database schema.</li>
+          <li>
+            <strong>A guard checks it</strong>: one read-only query, allowed tables only, row limit
+            enforced.
+          </li>
+          <li>
+            <strong>PostgreSQL runs it</strong> as a read-only user. Errors go back to the model to
+            fix.
+          </li>
+        </ol>
+        <p class="muted">
+          The data is Pagila, a sample DVD rental store: films, actors, customers, rentals and
+          payments.
+        </p>
+      </div>
+    }
+  </section>
+
+  @if (history().length) {
+    <aside class="history">
+      <h2 class="label">Recent</h2>
+      <ul>
+        @for (item of history(); track item.question) {
+          <li>
+            <button type="button" (click)="show(item)" [class.active]="item === result()">
+              <span
+                class="dot"
+                [class.dot--warn]="item.status !== 'answered'"
+                aria-hidden="true"
+              ></span>
+              {{ item.question }}
+            </button>
+          </li>
+        }
+      </ul>
+    </aside>
+  }
+</main>
+
+<footer class="muted">
+  Built by Alejandro García · Python, FastAPI, sqlglot, PostgreSQL, Angular
+</footer>

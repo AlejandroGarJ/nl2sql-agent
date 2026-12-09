@@ -132,6 +132,18 @@ uvicorn nl2sql.api:app --reload             # HTTP API on :8000
 docker compose up -d                        # database + API
 ```
 
+### Web interface
+
+An Angular app in [`web/`](web) shows the answer, the SQL, every query the
+agent tried (including those the guardrails stopped) and the result table.
+It has example questions and a "Try to break it" row with attacks to demo the
+guardrails.
+
+```bash
+uvicorn nl2sql.api:app --reload      # terminal 1: API on :8000
+cd web && npm install && npm start   # terminal 2: http://localhost:4200
+```
+
 ### API
 
 ```bash
@@ -184,6 +196,7 @@ src/nl2sql/
   llm.py          LLM interface: Anthropic (Claude) and Ollama (local models)
   evaluation.py   execution accuracy + safety suite
   api.py, cli.py  FastAPI app and command line
+web/              Angular interface
 eval/             benchmark datasets and results
 db/               database image (Pagila + read-only role)
 tests/            unit and integration tests

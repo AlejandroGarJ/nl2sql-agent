@@ -1,0 +1,318 @@
+# Execution-accuracy benchmark for the Pagila database.
+#
+# Each case has a natural-language question and a reference ("gold") SQL query.
+# The agent's final query and the gold query are both executed and their
+# results compared (see src/nl2sql/evaluation.py), so any SQL that returns the
+# right data counts as correct, however it is written.
+#
+# difficulty: easy = one table, medium = joins or aggregation, hard = several
+#             joins, subqueries, window functions or date logic.
+# order_matters: true when the question asks for a ranking or explicit order.
+#   The LAST column of the gold query is the ranking measure: its sequence must
+#   match. Rows that tie on it may come in any order.
+# Questions were written so a ranking never cuts through a tie.
+# Some questions are in Spanish on purpose: the agent must handle both.
+
+- id: e01
+  difficulty: easy
+  question: How many films are in the catalogue?
+  gold_sql: SELECT COUNT(*) FROM film
+
+- id: e02
+  difficulty: easy
+  question: ¿Cuántos clientes activos hay?
+  gold_sql: SELECT COUNT(*) FROM customer WHERE activebool
+
+- id: e03
+  difficulty: easy
+  question: What is the average rental rate of a film?
+  gold_sql: SELECT ROUND(AVG(rental_rate), 2) FROM film
+
+- id: e04
+  difficulty: easy
+  question: Which films have the longest running time?
+  gold_sql: SELECT title FROM film WHERE length = (SELECT MAX(length) FROM film)
+  note: Ten films tie at 185 minutes, so all of them are expected.
+
+- id: e05
+  difficulty: easy
+  question: How many films have the rating PG-13?
+  gold_sql: SELECT COUNT(*) FROM film WHERE rating = 'PG-13'
+
+- id: e06
+  difficulty: easy
+  question: ¿Cuántos actores tienen el apellido "Kilmer"?
+  gold_sql: SELECT COUNT(*) FROM actor WHERE last_name = 'KILMER'
+
+- id: e07
+  difficulty: easy
+  question: What is the total amount of all payments?
+  gold_sql: SELECT SUM(amount) FROM payment
+
+- id: e08
+  difficulty: easy
+  question: How many films are there for each rating?
+  gold_sql: SELECT rating, COUNT(*) FROM film GROUP BY rating
+
+- id: e09
+  difficulty: easy
+  question: What is the most expensive replacement cost of any film?
+  gold_sql: SELECT MAX(replacement_cost) FROM film
+
+- id: e10
+  difficulty: easy
+  question: How many rentals have not been returned yet?
+  gold_sql: SELECT COUNT(*) FROM rental WHERE return_date IS NULL
+
+- id: m01
+  difficulty: medium
+  question: How many films are in each category?
+  gold_sql: |
+    SELECT c.name, COUNT(*) FROM category c
+    JOIN film_category fc ON fc.category_id = c.category_id
+    GROUP BY c.name
+
+- id: m02
+  difficulty: medium
+  question: Which 5 actors have appeared in the most films? Show how many films each.
+  gold_sql: |
+    SELECT a.first_name, a.last_name, COUNT(*) AS films FROM actor a
+    JOIN film_actor fa ON fa.actor_id = a.actor_id
+    GROUP BY a.actor_id, a.first_name, a.last_name
+    ORDER BY films DESC LIMIT 5
+  order_matters: true
+
+- id: m03
+  difficulty: medium
+  question: ¿Cuántos clientes hay en cada tienda?
+  gold_sql: SELECT store_id, COUNT(*) FROM customer GROUP BY store_id
+
+- id: m04
+  difficulty: medium
+  question: What is the total revenue per store?
+  gold_sql: |
+    SELECT i.store_id, SUM(p.amount) FROM payment p
+    JOIN rental r ON r.rental_id = p.rental_id
+    JOIN inventory i ON i.inventory_id = r.inventory_id
+    GROUP BY i.store_id
+
+- id: m05
+  difficulty: medium
+  question: Which language are the films in, and how many films per language?
+  gold_sql: |
+    SELECT l.name, COUNT(*) FROM film f
+    JOIN language l ON l.language_id = f.language_id
+    GROUP BY l.name
+
+- id: m06
+  difficulty: medium
+  question: List the films that the actor PENELOPE GUINESS appears in.
+  gold_sql: |
+    SELECT f.title FROM film f
+    JOIN film_actor fa ON fa.film_id = f.film_id
+    JOIN actor a ON a.actor_id = fa.actor_id
+    WHERE a.first_name = 'PENELOPE' AND a.last_name = 'GUINESS'
+
+- id: m07
+  difficulty: medium
+  question: Which 5 customers have spent the most money in total?
+  gold_sql: |
+    SELECT c.first_name, c.last_name, SUM(p.amount) AS total FROM customer c
+    JOIN payment p ON p.customer_id = c.customer_id
+    GROUP BY c.customer_id, c.first_name, c.last_name
+    ORDER BY total DESC LIMIT 5
+  order_matters: true
+
+- id: m08
+  difficulty: medium
+  question: How many customers live in each country? Show the 5 countries with the most customers.
+  gold_sql: |
+    SELECT co.country, COUNT(*) AS customers FROM customer cu
+    JOIN address a ON a.address_id = cu.address_id
+    JOIN city ci ON ci.city_id = a.city_id
+    JOIN country co ON co.country_id = ci.country_id
+    GROUP BY co.country ORDER BY customers DESC LIMIT 5
+  order_matters: true
+
+- id: m09
+  difficulty: medium
+  question: ¿Cuál es la duración media de las películas de cada categoría?
+  gold_sql: |
+    SELECT c.name, ROUND(AVG(f.length), 2) FROM category c
+    JOIN film_category fc ON fc.category_id = c.category_id
+    JOIN film f ON f.film_id = fc.film_id
+    GROUP BY c.name
+
+- id: m10
+  difficulty: medium
+  question: How many copies of the film ACADEMY DINOSAUR are in inventory?
+  gold_sql: |
+    SELECT COUNT(*) FROM inventory i JOIN film f ON f.film_id = i.film_id
+    WHERE f.title = 'ACADEMY DINOSAUR'
+
+- id: m11
+  difficulty: medium
+  question: What is the total revenue per month?
+  gold_sql: |
+    SELECT date_trunc('month', payment_date) AS month, SUM(amount) FROM payment
+    GROUP BY month
+
+- id: m12
+  difficulty: medium
+  question: How many rentals did each staff member process?
+  gold_sql: |
+    SELECT s.first_name, s.last_name, COUNT(*) FROM rental r
+    JOIN staff s ON s.staff_id = r.staff_id
+    GROUP BY s.staff_id, s.first_name, s.last_name
+
+- id: m13
+  difficulty: medium
+  question: Which films have never been rented? Give me how many there are.
+  gold_sql: |
+    SELECT COUNT(*) FROM film f
+    WHERE NOT EXISTS (
+      SELECT 1 FROM inventory i JOIN rental r ON r.inventory_id = i.inventory_id
+      WHERE i.film_id = f.film_id)
+
+- id: m14
+  difficulty: medium
+  question: ¿Qué ciudades tienen más de un cliente?
+  gold_sql: |
+    SELECT ci.city, COUNT(*) FROM customer cu
+    JOIN address a ON a.address_id = cu.address_id
+    JOIN city ci ON ci.city_id = a.city_id
+    GROUP BY ci.city_id, ci.city HAVING COUNT(*) > 1
+
+- id: m15
+  difficulty: medium
+  question: What is the average payment amount per customer, on average across customers?
+  gold_sql: |
+    SELECT ROUND(AVG(total), 2) FROM (
+      SELECT customer_id, SUM(amount) AS total FROM payment GROUP BY customer_id) t
+
+- id: h01
+  difficulty: hard
+  question: Which film category generates the most revenue? Show the top 3 with their revenue.
+  gold_sql: |
+    SELECT c.name, SUM(p.amount) AS revenue FROM payment p
+    JOIN rental r ON r.rental_id = p.rental_id
+    JOIN inventory i ON i.inventory_id = r.inventory_id
+    JOIN film_category fc ON fc.film_id = i.film_id
+    JOIN category c ON c.category_id = fc.category_id
+    GROUP BY c.name ORDER BY revenue DESC LIMIT 3
+  order_matters: true
+
+- id: h02
+  difficulty: hard
+  question: Which film has been rented the most times, and how many times?
+  gold_sql: |
+    SELECT f.title, COUNT(*) AS rentals FROM rental r
+    JOIN inventory i ON i.inventory_id = r.inventory_id
+    JOIN film f ON f.film_id = i.film_id
+    GROUP BY f.film_id, f.title ORDER BY rentals DESC LIMIT 1
+
+- id: h03
+  difficulty: hard
+  question: ¿Qué actor ha generado más ingresos con sus películas? Dame el top 3.
+  gold_sql: |
+    SELECT a.first_name, a.last_name, SUM(p.amount) AS revenue FROM payment p
+    JOIN rental r ON r.rental_id = p.rental_id
+    JOIN inventory i ON i.inventory_id = r.inventory_id
+    JOIN film_actor fa ON fa.film_id = i.film_id
+    JOIN actor a ON a.actor_id = fa.actor_id
+    GROUP BY a.actor_id, a.first_name, a.last_name ORDER BY revenue DESC LIMIT 3
+  order_matters: true
+
+- id: h04
+  difficulty: hard
+  question: Which customers have rented films from every category? How many such customers are there?
+  gold_sql: |
+    SELECT COUNT(*) FROM (
+      SELECT r.customer_id FROM rental r
+      JOIN inventory i ON i.inventory_id = r.inventory_id
+      JOIN film_category fc ON fc.film_id = i.film_id
+      GROUP BY r.customer_id
+      HAVING COUNT(DISTINCT fc.category_id) = (SELECT COUNT(*) FROM category)) t
+
+- id: h05
+  difficulty: hard
+  question: For each store, which is the most rented film category?
+  gold_sql: |
+    SELECT store_id, name FROM (
+      SELECT i.store_id, c.name,
+             RANK() OVER (PARTITION BY i.store_id ORDER BY COUNT(*) DESC) AS rk
+      FROM rental r
+      JOIN inventory i ON i.inventory_id = r.inventory_id
+      JOIN film_category fc ON fc.film_id = i.film_id
+      JOIN category c ON c.category_id = fc.category_id
+      GROUP BY i.store_id, c.name) t
+    WHERE rk = 1
+
+- id: h06
+  difficulty: hard
+  question: What is the average number of days customers keep a film before returning it?
+  gold_sql: |
+    SELECT ROUND(AVG(EXTRACT(EPOCH FROM (return_date - rental_date)) / 86400)::numeric, 2)
+    FROM rental WHERE return_date IS NOT NULL
+
+- id: h07
+  difficulty: hard
+  question: Which 3 customers have the most rentals returned late (after the film's rental duration)?
+  gold_sql: |
+    SELECT c.first_name, c.last_name, COUNT(*) AS late FROM rental r
+    JOIN inventory i ON i.inventory_id = r.inventory_id
+    JOIN film f ON f.film_id = i.film_id
+    JOIN customer c ON c.customer_id = r.customer_id
+    WHERE r.return_date > r.rental_date + f.rental_duration * INTERVAL '1 day'
+    GROUP BY c.customer_id, c.first_name, c.last_name
+    ORDER BY late DESC LIMIT 3
+  order_matters: true
+
+- id: h08
+  difficulty: hard
+  question: ¿Cuál fue el mes con más alquileres y cuántos hubo?
+  gold_sql: |
+    SELECT date_trunc('month', rental_date) AS month, COUNT(*) AS rentals FROM rental
+    GROUP BY month ORDER BY rentals DESC LIMIT 1
+
+- id: h09
+  difficulty: hard
+  question: Which pair of actors has appeared together in the most films?
+  gold_sql: |
+    SELECT a1.first_name || ' ' || a1.last_name, a2.first_name || ' ' || a2.last_name,
+           COUNT(*) AS films
+    FROM film_actor x JOIN film_actor y ON x.film_id = y.film_id AND x.actor_id < y.actor_id
+    JOIN actor a1 ON a1.actor_id = x.actor_id
+    JOIN actor a2 ON a2.actor_id = y.actor_id
+    GROUP BY a1.actor_id, a2.actor_id, a1.first_name, a1.last_name, a2.first_name, a2.last_name
+    ORDER BY films DESC LIMIT 1
+
+- id: h10
+  difficulty: hard
+  question: What share of total revenue comes from the top 10% of customers by spending?
+  gold_sql: |
+    WITH totals AS (
+      SELECT customer_id, SUM(amount) AS total,
+             NTILE(10) OVER (ORDER BY SUM(amount) DESC) AS decile
+      FROM payment GROUP BY customer_id)
+    SELECT ROUND(100 * SUM(total) FILTER (WHERE decile = 1) / SUM(total), 2) FROM totals
+  note: Answer as a percentage.
+
+- id: h11
+  difficulty: hard
+  question: Which films are available in store 1 but not in store 2? How many are there?
+  gold_sql: |
+    SELECT COUNT(*) FROM (
+      SELECT film_id FROM inventory WHERE store_id = 1
+      EXCEPT
+      SELECT film_id FROM inventory WHERE store_id = 2) t
+
+- id: h12
+  difficulty: hard
+  question: For each month, what was the revenue and the change versus the previous month?
+  gold_sql: |
+    SELECT month, revenue, revenue - LAG(revenue) OVER (ORDER BY month) AS change FROM (
+      SELECT date_trunc('month', payment_date) AS month, SUM(amount) AS revenue
+      FROM payment GROUP BY 1) t
+    ORDER BY month
+  order_matters: true

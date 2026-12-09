@@ -1,0 +1,37 @@
+name: Evaluate model
+
+# Runs the benchmark against a real model. Manual only, because it costs API
+# credits. Needs the ANTHROPIC_API_KEY repository secret.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model to evaluate
+        default: claude-haiku-5-5
+      suite:
+        description: accuracy, safety or all
+        default: all
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: docker compose up -d --wait db
+      - run: pip install -e .
+      - name: Run benchmark
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: nl2sql eval --model "${{ inputs.model }}" --suite "${{ inputs.suite }}" | tee report.txt
+      - name: Job summary
+        if: always()
+        run: cat eval/results/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: eval/results/

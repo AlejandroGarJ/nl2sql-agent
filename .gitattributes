@@ -1,0 +1,5 @@
+# Shell scripts and SQL run inside Linux containers: keep LF line endings
+# even when the repository is cloned on Windows.
+*.sh  text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf

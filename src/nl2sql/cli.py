@@ -13,6 +13,8 @@ import json
 import sys
 from pathlib import Path
 
+import psycopg
+
 from .config import get_settings
 from .db import Database
 from .guard import DEFAULT_ALLOWED_TABLES
@@ -134,7 +136,17 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_eval)
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except psycopg.OperationalError as e:
+        print(
+            "Could not connect to the database.\n"
+            f"  DATABASE_URL: {get_settings().database_url}\n"
+            f"  Error: {str(e).splitlines()[0]}\n"
+            "Is it running? Try: docker compose up -d --wait db",
+            file=sys.stderr,
+        )
+        return 2
 
 
 if __name__ == "__main__":

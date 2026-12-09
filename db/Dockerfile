@@ -12,4 +12,6 @@ ADD --checksum=sha256:fb81bec377687c83e11d2a24916ae28656d85550bf0ada798305bf7e2a
     ${PAGILA_URL}/pagila-data.sql /docker-entrypoint-initdb.d/02-pagila-data.sql
 COPY init/03-readonly-role.sh /docker-entrypoint-initdb.d/03-readonly-role.sh
 
-RUN chmod 644 /docker-entrypoint-initdb.d/*.sql && chmod 755 /docker-entrypoint-initdb.d/*.sh
+# Strip Windows line endings in case the repo was checked out with CRLF.
+RUN sed -i 's/\r$//' /docker-entrypoint-initdb.d/*.sh \
+    && chmod 644 /docker-entrypoint-initdb.d/*.sql && chmod 755 /docker-entrypoint-initdb.d/*.sh

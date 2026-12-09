@@ -4,7 +4,7 @@ import psycopg
 import pytest
 
 DATABASE_URL = os.environ.get(
-    "DATABASE_URL", "postgresql://nl2sql_reader:nl2sql_reader@localhost:5432/pagila"
+    "DATABASE_URL", "postgresql://nl2sql_reader:nl2sql_reader@localhost:5433/pagila"
 )
 
 

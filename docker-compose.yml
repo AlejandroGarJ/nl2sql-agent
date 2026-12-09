@@ -8,7 +8,8 @@ services:
       AGENT_DB_USER: nl2sql_reader
       AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:-nl2sql_reader}
     ports:
-      - "5432:5432"
+      # Host port 5433 so it does not clash with a PostgreSQL already installed locally.
+      - "${DB_PORT:-5433}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d pagila"]
       interval: 5s

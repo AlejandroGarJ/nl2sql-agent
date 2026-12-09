@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # Connection string for the *read-only* role, never the admin user.
-    database_url: str = "postgresql://nl2sql_reader:nl2sql_reader@localhost:5432/pagila"
+    database_url: str = "postgresql://nl2sql_reader:nl2sql_reader@localhost:5433/pagila"
 
     # Model used to answer questions. Names starting with "claude-" use the
     # Anthropic API; anything else (e.g. "qwen3:8b") is served by Ollama.

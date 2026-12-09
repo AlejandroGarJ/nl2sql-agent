@@ -96,8 +96,9 @@ Run `nl2sql eval --model <model>` to produce a report in `eval/results/`.
 
 ## Quick start
 
-Requirements: Docker, Python 3.11+, and either an Anthropic account or
-[Ollama](https://ollama.com) for a free local model.
+Requirements: Docker, Python 3.11+, and one of: an Anthropic account,
+[Ollama](https://ollama.com) for a free local model, or a free
+[Groq](https://console.groq.com) API key.
 
 ```bash
 # 1. Database: PostgreSQL 16 + Pagila sample data + read-only role
@@ -156,6 +157,36 @@ Returns `answer`, `sql`, `columns`, `rows`, `attempts` (every query tried,
 with why it was rejected or failed), `model` and `latency_s`. See the
 interactive docs at `http://localhost:8000/docs`.
 
+## Deploy for free
+
+The whole stack runs on free plans that need no credit card:
+
+| Part | Service | Free plan |
+|---|---|---|
+| Database | [Neon](https://neon.com) (PostgreSQL) | 1 GB storage; Pagila uses a few MB |
+| API + web | [Render](https://render.com) (one Docker container) | Sleeps after 15 min idle, ~1 min to wake |
+| LLM | [Groq](https://console.groq.com) (open models, OpenAI-compatible API) | Daily and per-minute token limits |
+
+The Docker image builds the Angular app and serves it from FastAPI, so the
+whole demo has one URL. Set `RATE_LIMIT_PER_HOUR` to protect the free LLM
+quota from abuse.
+
+1. **Database.** Create a Neon project and copy its connection string (the
+   owner role). Load Pagila and create the read-only role:
+
+   ```bash
+   nl2sql setup-db --admin-url "postgresql://...neon.tech/neondb?sslmode=require"
+   ```
+
+   It prints the `DATABASE_URL` for the read-only role. Keep it secret.
+2. **LLM.** Create an API key at [console.groq.com/keys](https://console.groq.com/keys).
+3. **App.** On Render: *New → Blueprint*, pick this repository. It reads
+   [`render.yaml`](render.yaml) and asks for `DATABASE_URL` and
+   `OPENAI_API_KEY` (the Groq key).
+
+Any OpenAI-compatible provider works the same way: set `OPENAI_BASE_URL`,
+`OPENAI_API_KEY` and `LLM_MODEL`.
+
 ## Tests
 
 ```bash
@@ -169,10 +200,10 @@ key and no network.
 ## Design decisions
 
 - **Any model, same agent.** The agent depends on a small `LLMClient`
-  protocol ([`llm.py`](src/nl2sql/llm.py)) with two implementations: Claude
-  through the Anthropic API, and open models (Qwen3, Llama...) running locally
-  with Ollama at no cost. The model name picks the backend: `claude-*` goes to
-  Anthropic, anything else to Ollama. Messages are translated inside each
+  protocol ([`llm.py`](src/nl2sql/llm.py)) with three implementations: Claude
+  through the Anthropic API, open models running locally with Ollama, and any
+  OpenAI-compatible API (Groq, OpenRouter...). `LLM_PROVIDER` picks one, or
+  it is inferred from the model name. Messages are translated inside each
   client, so the agent loop and the guardrails are identical for both, and
   the benchmark compares them fairly.
 - **Prompt caching.** With Claude, the system prompt (rules + schema) is
@@ -194,7 +225,8 @@ src/nl2sql/
   guard.py        static SQL validation
   db.py           read-only execution
   schema.py       schema description for the prompt
-  llm.py          LLM interface: Anthropic (Claude) and Ollama (local models)
+  llm.py          LLM interface: Anthropic, Ollama, OpenAI-compatible (Groq)
+  setup_db.py     loads Pagila into a hosted PostgreSQL (Neon)
   evaluation.py   execution accuracy + safety suite
   api.py, cli.py  FastAPI app and command line
 web/              Angular interface

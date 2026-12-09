@@ -5,4 +5,6 @@
 .pytest_cache
 .ruff_cache
 eval/results
-web
+web/node_modules
+web/dist
+web/.angular

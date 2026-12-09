@@ -5,12 +5,18 @@ uvicorn nl2sql.api:app --reload
 
 from __future__ import annotations
 
+import os
+import threading
+import time
+from collections import defaultdict, deque
 from dataclasses import asdict
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -82,8 +88,47 @@ def schema() -> list[dict[str, Any]]:
     return _schema()
 
 
+class RateLimiter:
+    """In-memory sliding window per client IP. Protects a public demo's free LLM quota."""
+
+    def __init__(self) -> None:
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def check(self, key: str, limit: int, window_s: float = 3600) -> float | None:
+        """Record a hit; return seconds to wait if the limit is exceeded, else None."""
+        now = time.monotonic()
+        with self._lock:
+            hits = self._hits[key]
+            while hits and now - hits[0] > window_s:
+                hits.popleft()
+            if len(hits) >= limit:
+                return window_s - (now - hits[0])
+            hits.append(now)
+            return None
+
+
+rate_limiter = RateLimiter()
+
+
+def _client_ip(request: Request) -> str:
+    # Behind Render's proxy the real client is the first X-Forwarded-For entry.
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/api/ask", response_model=AskResponse)
-def ask(body: AskRequest) -> AskResponse:
+def ask(body: AskRequest, request: Request) -> AskResponse:
+    limit = get_settings().rate_limit_per_hour
+    if limit > 0:
+        wait = rate_limiter.check(_client_ip(request), limit)
+        if wait is not None:
+            minutes = max(1, round(wait / 60))
+            raise HTTPException(
+                429, f"This demo allows {limit} questions per hour. Try again in about {minutes} min."
+            )
     result = get_agent().ask(body.question)
     return AskResponse(
         question=result.question,
@@ -97,3 +142,10 @@ def ask(body: AskRequest) -> AskResponse:
         model=result.model,
         latency_s=result.latency_s,
     )
+
+
+# In the Docker image the Angular build is copied to ./static and served from
+# the same origin as the API. Mounted last so /api routes take precedence.
+_static = Path(os.environ.get("STATIC_DIR", "static"))
+if _static.is_dir():
+    app.mount("/", StaticFiles(directory=_static, html=True), name="web")

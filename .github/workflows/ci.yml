@@ -52,3 +52,16 @@ jobs:
       - run: npm ci
       - run: npm test -- --watch=false
       - run: npm run build
+
+  docker:
+    name: Production image (API + web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t nl2sql-agent .
+      - name: Serves the web and the API
+        run: |
+          docker run -d --name app -p 8000:8000 -e DATABASE_URL=postgresql://x:y@localhost:1/none nl2sql-agent
+          sleep 5
+          curl -sf localhost:8000/ | grep -q "nl2sql agent"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/api/health)" = "503"

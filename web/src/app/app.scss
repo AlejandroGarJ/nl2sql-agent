@@ -34,14 +34,12 @@
 }
 
 .brand__mark {
-  display: grid;
-  place-items: center;
+  display: block;
+  flex-shrink: 0;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: var(--radius);
-  background: var(--brand);
-  color: #000;
-  font: 700 1rem var(--mono);
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .top__meta {

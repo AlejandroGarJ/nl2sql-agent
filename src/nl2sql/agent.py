@@ -173,7 +173,7 @@ class SQLAgent:
                 attempts=attempts,
                 usage=usage,
                 latency_s=round(time.perf_counter() - start, 3),
-                model=self.llm.model,
+                model=getattr(self.llm, "active_model", self.llm.model),
             )
 
         for _ in range(self.max_steps):

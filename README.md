@@ -176,6 +176,14 @@ whole demo has one URL. Set `RATE_LIMIT_PER_HOUR` to protect the free LLM
 quota from abuse. The [live demo](https://nl2sql-agent-p7kr.onrender.com/)
 runs exactly this setup, with Groq's `openai/gpt-oss-120b`.
 
+To make the free quota (about 200K tokens a day per model) go further:
+gpt-oss reasons with `reasoning_effort: low`; only 25 rows of each result go
+back to the model (the app shows them all); the static system prompt and schema
+come first, so Groq's prompt cache serves them and cached tokens don't count
+against the limits; repeated questions are answered from an in-memory cache;
+and when the daily quota runs out, `LLM_FALLBACK_MODEL` (another model, with
+its own quota) answers instead of an error.
+
 1. **Database.** Link the repository to a Neon project once with
    [`neon init`](https://neon.com/docs/reference/neon-cli), then provision it,
    load Pagila and create the read-only role:

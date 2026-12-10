@@ -19,5 +19,9 @@ services:
         value: https://api.groq.com/openai/v1
       - key: LLM_MODEL
         value: openai/gpt-oss-120b
+      # Groq gives each model its own daily quota: when gpt-oss-120b's runs
+      # out, answer with this one instead of failing.
+      - key: LLM_FALLBACK_MODEL
+        value: qwen/qwen3.8-27b
       - key: RATE_LIMIT_PER_HOUR
         value: "10"

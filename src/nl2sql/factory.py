@@ -26,7 +26,11 @@ def make_llm(settings: Settings, model: str | None = None) -> LLMClient:
         return AnthropicClient(model=name, effort=settings.anthropic_effort)
     if provider == "openai":
         return OpenAICompatibleClient(
-            model=name, base_url=settings.openai_base_url, api_key=settings.openai_api_key
+            model=name,
+            base_url=settings.openai_base_url,
+            api_key=settings.openai_api_key,
+            reasoning_effort=settings.openai_reasoning_effort,
+            fallback_model=settings.llm_fallback_model,
         )
     if provider == "ollama":
         return OllamaClient(model=name, base_url=settings.ollama_url, think=settings.ollama_think)

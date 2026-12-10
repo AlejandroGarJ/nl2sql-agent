@@ -5,8 +5,9 @@ an answer backed by real SQL. The agent writes the query, checks it is safe,
 runs it, fixes its own mistakes and explains the result.
 
 **Live demo: [nl2sql-agent-p7kr.onrender.com](https://nl2sql-agent-p7kr.onrender.com/)**
-(free hosting: the first request after a quiet spell takes about a minute to
-wake the server, and the demo allows 10 questions per hour per visitor).
+(free hosting: kept awake on weekdays 08:00-22:00 Madrid time; outside those
+hours the first request takes about a minute to wake the server. The demo
+allows 10 questions per hour per visitor).
 
 Example session (the numbers are real Pagila data):
 

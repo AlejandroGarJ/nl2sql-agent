@@ -178,6 +178,16 @@
   margin: 0.75rem 0 0;
   font-size: 1.15rem;
   line-height: 1.55;
+
+  strong {
+    color: var(--brand);
+    font-weight: 600;
+  }
+
+  code {
+    font-family: var(--mono, ui-monospace, monospace);
+    font-size: 0.9em;
+  }
 }
 
 .empty {

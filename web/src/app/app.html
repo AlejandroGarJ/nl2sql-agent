@@ -92,7 +92,7 @@
             }}</span>
             <span class="muted">{{ r.model }} · {{ r.latency_s.toFixed(1) }}s</span>
           </div>
-          <p class="answer__text">{{ r.answer }}</p>
+          <p class="answer__text" [innerHTML]="r.answer | inlineMarkdown"></p>
         </div>
 
         @if (r.sql) {

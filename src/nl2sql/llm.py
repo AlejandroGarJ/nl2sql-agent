@@ -8,6 +8,7 @@ one more class here.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -232,9 +233,40 @@ class OpenAICompatibleClient:
     model: str = "openai/gpt-oss-120b"
     base_url: str = "https://api.groq.com/openai/v1"
     api_key: str = ""
-    max_tokens: int = 4096
+    max_tokens: int = 2048  # reasoning + one SQL call or a short answer
     timeout_s: float = 120.0
     max_retries: int = 2  # on 429 (free tiers have per-minute token limits)
+    # gpt-oss thinks before answering; Groq's default is "medium". "low" spends
+    # far fewer tokens of the free daily quota and is enough with error feedback.
+    reasoning_effort: str = "low"
+    # On Groq each model has its own daily quota. When the main model's runs
+    # out, use this one for a while instead of failing ("" = no fallback).
+    fallback_model: str = ""
+    fallback_minutes: float = 15.0
+    _fallback_until: float = field(default=0.0, repr=False)
+
+    @property
+    def active_model(self) -> str:
+        """The model answering right now (the fallback while it is in use)."""
+        import time
+
+        if self.fallback_model and time.monotonic() < self._fallback_until:
+            return self.fallback_model
+        return self.model
+
+    @staticmethod
+    def _reasoning(model: str, effort: str) -> dict[str, Any]:
+        if "gpt-oss" in model:
+            return {"reasoning_effort": effort} if effort else {}
+        if "qwen3" in model:  # instruct mode: no thinking tokens
+            return {"reasoning_effort": "none"}
+        return {}
+
+    @staticmethod
+    def _daily_limit(response: Any) -> bool:
+        return response.status_code == 429 and bool(
+            re.search(r"per day|\((?:TPD|RPD)\)", response.text, re.I)
+        )
 
     @staticmethod
     def _messages(system: str, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -260,19 +292,32 @@ class OpenAICompatibleClient:
 
         import httpx
 
-        payload = {
-            "model": self.model,
-            "messages": self._messages(system, messages),
-            "tools": OllamaClient._tools(tools),
-            "temperature": 0,
-            "max_tokens": self.max_tokens,
-        }
+        use_fallback = bool(self.fallback_model) and time.monotonic() < self._fallback_until
+        model = self.fallback_model if use_fallback else self.model
+
+        def body(model: str) -> dict[str, Any]:
+            return {
+                "model": model,
+                "messages": self._messages(system, messages),
+                "tools": OllamaClient._tools(tools),
+                "temperature": 0,
+                "max_tokens": self.max_tokens,
+                **self._reasoning(model, self.reasoning_effort),
+            }
+
+        payload = body(model)
         headers = {"Authorization": f"Bearer {self.api_key}"}
         url = f"{self.base_url.rstrip('/')}/chat/completions"
         for attempt in range(self.max_retries + 1):
             response = httpx.post(url, json=payload, headers=headers, timeout=self.timeout_s)
             if response.status_code != 429 or attempt == self.max_retries:
                 break
+            if self.fallback_model and model != self.fallback_model and self._daily_limit(response):
+                # Waiting won't help until tomorrow: switch to the other quota.
+                self._fallback_until = time.monotonic() + self.fallback_minutes * 60
+                model = self.fallback_model
+                payload = body(model)
+                continue
             wait = float(response.headers.get("retry-after", "5") or 5)
             time.sleep(min(wait, 20))
         response.raise_for_status()

@@ -1,6 +1,7 @@
 """OpenAICompatibleClient (Groq, OpenRouter...): format translation and retries."""
 
 import httpx
+import pytest
 
 from nl2sql.agent import SQLAgent
 from nl2sql.config import Settings
@@ -87,3 +88,56 @@ def test_provider_selection():
     assert isinstance(make_llm(groq), OpenAICompatibleClient)
     forced = Settings(llm_model="qwen3:8b", llm_provider="ollama", openai_base_url="https://x")
     assert isinstance(make_llm(forced), OllamaClient)
+
+
+def test_gpt_oss_reasons_low_and_qwen_without_thinking(monkeypatch):
+    sent = []
+
+    def fake_post(url, json, headers, timeout):
+        sent.append(json)
+        return reply({"role": "assistant", "content": "ok"})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    for model in ("openai/gpt-oss-120b", "qwen/qwen3.8-27b"):
+        OpenAICompatibleClient(model=model, api_key="k").complete(
+            system="s", messages=[{"role": "user", "content": "x"}], tools=[]
+        )
+    assert sent[0]["reasoning_effort"] == "low"
+    assert sent[1]["reasoning_effort"] == "none"
+
+
+def test_daily_limit_switches_to_fallback_model(monkeypatch):
+    sent = []
+    daily = httpx.Response(
+        429,
+        text="Rate limit reached for model `openai/gpt-oss-120b` on tokens per day (TPD): Limit 200000",
+        headers={"retry-after": "3600"},
+        request=httpx.Request("POST", "http://x"),
+    )
+
+    def fake_post(url, json, headers, timeout):
+        sent.append(json["model"])
+        return (
+            daily if json["model"] == "openai/gpt-oss-120b" else reply({"role": "assistant", "content": "ok"})
+        )
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr("time.sleep", lambda s: pytest.fail("must not wait for a daily limit"))
+    llm = OpenAICompatibleClient(api_key="k", fallback_model="qwen/qwen3.8-27b")
+    msgs = [{"role": "user", "content": "x"}]
+    assert llm.complete(system="s", messages=msgs, tools=[]).text == "ok"
+    assert llm.active_model == "qwen/qwen3.8-27b"
+    # Next question goes straight to the fallback while the main quota is out.
+    llm.complete(system="s", messages=msgs, tools=[])
+    assert sent == ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "qwen/qwen3.8-27b"]
+
+
+def test_settings_reach_the_client():
+    s = Settings(
+        llm_model="openai/gpt-oss-120b",
+        openai_base_url="https://api.groq.com/openai/v1",
+        openai_reasoning_effort="medium",
+        llm_fallback_model="qwen/qwen3.8-27b",
+    )
+    llm = make_llm(s)
+    assert llm.reasoning_effort == "medium" and llm.fallback_model == "qwen/qwen3.8-27b"
